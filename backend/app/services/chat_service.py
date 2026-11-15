@@ -226,7 +226,7 @@ apply, use your general knowledge.
         history: List[Dict[str, str]] = [],
         director: str = "Programación de Servicio",
         rag_context: Optional[str] = None,
-        use_tools: bool = True,
+        use_tools: bool = False,
         model: Optional[str] = None,
         deep_thinking: bool = False,
     ):

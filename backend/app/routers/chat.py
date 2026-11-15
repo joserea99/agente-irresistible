@@ -23,6 +23,7 @@ class Message(BaseModel):
 
 class ChatRequest(BaseModel):
     message: str
+    display_message: Optional[str] = None
     session_id: Optional[str] = None
     director: str = "Programación de Servicio"
     rag_enabled: bool = False
@@ -48,6 +49,7 @@ class CouncilRequest(BaseModel):
 class ConsultRequest(BaseModel):
     """Request for one director to consult another."""
     message: str
+    display_message: Optional[str] = None
     session_id: Optional[str] = None
     primary_director: str = "Pastor Principal"
     consulting_directors: Optional[List[str]] = None  # None = auto-detect
@@ -83,7 +85,8 @@ async def send_message(
         # 1. Ensure Session Exists
         if not session_id:
             # Generate title from first message
-            title = " ".join(request.message.split()[:5]) + "..."
+            raw_title_src = request.display_message or request.message
+            title = " ".join(raw_title_src.split()[:5]) + "..."
             session_id = history_service.create_session(user_id, request.director, title)
             session_title = title
             if session_id:
@@ -92,7 +95,7 @@ async def send_message(
                 logger.warning("Failed to create session. Chat will not be saved.")
         
         # 2. Save User Message
-        history_service.add_message(session_id, "user", request.message)
+        history_service.add_message(session_id, "user", request.display_message or request.message)
         
         # 3. Load History for Context (Last 10 messages)
         # We fetch from DB to ensure context is accurate to what's stored
@@ -100,22 +103,24 @@ async def send_message(
         history_dicts = [{"role": m["role"], "content": m["content"]} for m in db_messages]
         
         # 4. Generate Response
-        # Get RAG context if enabled
+        # Get RAG context if enabled (skip if document already attached with Brandfolder context)
         rag_context = None
-        if request.rag_enabled:
+        if request.rag_enabled and "### DOCUMENTO ADJUNTO" not in request.message:
             try:
                 rag_manager = RAGManager()
-                rag_context = rag_manager.search(request.message, n_results=3)
+                rag_context = rag_manager.search(request.message[:400], n_results=3)
                 if rag_context:
                     logger.info(f"RAG context injected ({len(rag_context)} chars) for session {session_id}")
             except Exception as rag_err:
                 logger.warning(f"RAG search failed, continuing without context: {rag_err}")
         
+        has_doc = "### DOCUMENTO ADJUNTO" in request.message
         response_text = chat_service.generate_response(
             user_input=request.message,
             history=history_dicts[:-1], # Exclude current message as it's passed separately or double counted
             director=request.director,
             rag_context=rag_context,
+            use_tools=not (has_doc or request.deep_thinking),
             deep_thinking=request.deep_thinking,
         )
         
@@ -153,22 +158,23 @@ async def stream_message(
 
     # 1. Ensure session exists
     if not session_id:
-        title = " ".join(request.message.split()[:5]) + "..."
+        raw_title_src = request.display_message or request.message
+        title = " ".join(raw_title_src.split()[:5]) + "..."
         session_id = history_service.create_session(user_id, request.director, title)
         session_title = title
 
     # 2. Save user message
-    history_service.add_message(session_id, "user", request.message)
+    history_service.add_message(session_id, "user", request.display_message or request.message)
 
     # 3. Load history (exclude the just-saved current message)
     db_messages = history_service.get_session_messages(session_id)
     history_dicts = [{"role": m["role"], "content": m["content"]} for m in db_messages][:-1]
 
-    # 4. RAG context
+    # 4. RAG context (skip if document already attached)
     rag_context = None
-    if request.rag_enabled:
+    if request.rag_enabled and "### DOCUMENTO ADJUNTO" not in request.message:
         try:
-            rag_context = RAGManager().search(request.message, n_results=3)
+            rag_context = RAGManager().search(request.message[:400], n_results=3)
         except Exception as rag_err:
             logger.warning(f"RAG search failed, continuing without context: {rag_err}")
 
@@ -180,6 +186,7 @@ async def stream_message(
                 history=history_dicts,
                 director=request.director,
                 rag_context=rag_context,
+                use_tools=False,
                 deep_thinking=request.deep_thinking,
             ):
                 collected.append(chunk)

@@ -162,6 +162,7 @@ export default function ChatPage() {
     const chatContainerRef = useRef<HTMLDivElement>(null);
     const textareaRef = useRef<HTMLTextAreaElement>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);
+    const skipNextSessionLoadRef = useRef<boolean>(false);
     const { user } = useAuthStore();
     const { language } = useLanguage();
     const router = useRouter();
@@ -231,6 +232,10 @@ export default function ChatPage() {
             setMessages([]);
             return;
         }
+        if (skipNextSessionLoadRef.current) {
+            skipNextSessionLoadRef.current = false;
+            return;
+        }
 
         const loadSession = async () => {
             setIsLoading(true);
@@ -252,7 +257,7 @@ export default function ChatPage() {
         }
     }, [messages, isLoading]);
 
-    const streamChat = async (trimmed: string) => {
+    const streamChat = async (trimmed: string, displayMessage?: string) => {
         const token = useAuthStore.getState().token;
         const baseURL = api.defaults.baseURL || "";
 
@@ -264,6 +269,7 @@ export default function ChatPage() {
             },
             body: JSON.stringify({
                 message: trimmed,
+                display_message: displayMessage || trimmed,
                 session_id: currentSessionId,
                 director: selectedDirector,
                 rag_enabled: true,
@@ -295,6 +301,7 @@ export default function ChatPage() {
         }
 
         if (newSessionId && newSessionId !== currentSessionId) {
+            skipNextSessionLoadRef.current = true;
             setCurrentSessionId(newSessionId);
         }
     };
@@ -366,6 +373,7 @@ Por favor analiza el documento anterior a la luz de nuestra filosofía ministeri
             if (collaborateMode) {
                 const response = await api.post("/chat/consult", {
                     message: backendPayloadMessage,
+                    display_message: displayMessage,
                     session_id: currentSessionId,
                     primary_director: selectedDirector,
                     auto_collaborate: true,
@@ -378,11 +386,12 @@ Por favor analiza el documento anterior a la luz de nuestra filosofía ministeri
                 setConsultedDirectors(consulted);
 
                 if (response.data.session_id && response.data.session_id !== currentSessionId) {
+                    skipNextSessionLoadRef.current = true;
                     setCurrentSessionId(response.data.session_id);
                 }
                 setMessages((prev) => [...prev, { role: "assistant", content: response.data.message }]);
             } else {
-                await streamChat(backendPayloadMessage);
+                await streamChat(backendPayloadMessage, displayMessage);
             }
         } catch (error) {
             console.error("Chat error:", error);

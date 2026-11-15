@@ -311,6 +311,8 @@ async def debug_research_config(admin: dict = Depends(verify_admin_role)):
         from ..services.chat_service import ChatService
         chat = ChatService()
         report["services"]["chat"] = f"ok (model={chat.model_name})" if chat.client else "ok (no key)"
+        chunks = list(chat.generate_response_stream("Responde en 5 palabras: Hola", director="Pastor Principal", deep_thinking=True))
+        report["services"]["chat_stream_test"] = "".join(chunks)[:120]
     except Exception as e:
         report["services"]["chat"] = f"failed: {str(e)}"
         

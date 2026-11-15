@@ -9,10 +9,19 @@ class MediaService:
     def __init__(self):
         self.api_key = os.environ.get("GOOGLE_API_KEY")
         if not self.api_key:
+            try:
+                from ..core.config import settings
+                self.api_key = settings.google_api_key
+            except Exception:
+                pass
+        if not self.api_key:
             print("❌ Warning: GOOGLE_API_KEY not set. Media transcription will fail.")
             self.client = None
         else:
-            self.client = genai.Client(api_key=self.api_key)
+            self.client = genai.Client(
+                api_key=self.api_key,
+                http_options={"api_version": "v1beta"},
+            )
             
     def describe_image(self, file_path: str, mime_type: str = "image/jpeg") -> str:
         """

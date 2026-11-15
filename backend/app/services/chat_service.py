@@ -57,7 +57,10 @@ class ChatService:
         self.api_key = api_key or settings.google_api_key
 
         if self.api_key:
-            self.client = genai.Client(api_key=self.api_key)
+            self.client = genai.Client(
+                api_key=self.api_key,
+                http_options={"api_version": "v1beta"},
+            )
             self.model_name = settings.gemini_model
         else:
             self.client = None
@@ -191,8 +194,17 @@ apply, use your general knowledge.
                 )
                 return response.text or "⚠️ No pude generar una respuesta. Intenta reformular tu pregunta."
             except Exception as e2:
-                logger.error(f"Error generating response: {e2}")
-                return self._format_friendly_error(e2)
+                logger.warning(f"Secondary generate_content failed ({e2}); retrying with inline system prompt...")
+                try:
+                    inline_prompt = f"{system_prompt}\n\n---\n\nCONSULTA DEL USUARIO:\n{user_input}"
+                    response = self.client.models.generate_content(
+                        model=target_model,
+                        contents=inline_prompt,
+                    )
+                    return response.text or "⚠️ No pude generar una respuesta. Intenta reformular tu pregunta."
+                except Exception as e3:
+                    logger.error(f"Error generating response: {e3}")
+                    return self._format_friendly_error(e3)
     
     @staticmethod
     def _format_friendly_error(e: Exception) -> str:
@@ -289,8 +301,18 @@ apply, use your general knowledge.
                     if text:
                         yield text
             except Exception as e2:
-                logger.error(f"Error streaming response: {e2}")
-                yield f"\n\n{self._format_friendly_error(e2)}"
+                logger.warning(f"Secondary stream failed ({e2}); retrying with inline system prompt...")
+                try:
+                    inline_prompt = f"{system_prompt}\n\n---\n\nCONSULTA DEL USUARIO:\n{user_input}"
+                    response = self.client.models.generate_content(
+                        model=target_model,
+                        contents=inline_prompt,
+                    )
+                    if response.text:
+                        yield response.text
+                except Exception as e3:
+                    logger.error(f"Error streaming response: {e3}")
+                    yield f"\n\n{self._format_friendly_error(e3)}"
 
     def export_conversation_to_docx(self, history: List[Dict[str, str]], title: str = "Conversación") -> bytes:
         """

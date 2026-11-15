@@ -488,7 +488,10 @@ class DojoService:
         self.api_key = api_key or settings.google_api_key
 
         if self.api_key:
-            self.client = genai.Client(api_key=self.api_key)
+            self.client = genai.Client(
+                api_key=self.api_key,
+                http_options={"api_version": "v1beta"},
+            )
             self.model_name = settings.gemini_model
         else:
             self.client = None
@@ -573,8 +576,16 @@ class DojoService:
             )
             return response.text
         except Exception as e:
-            from .chat_service import ChatService
-            return ChatService._format_friendly_error(e)
+            try:
+                inline_prompt = f"{system_prompt}\n\n---\n\nMENSAJE DEL LÍDER:\n{user_input}"
+                response = self.client.models.generate_content(
+                    model=self.model_name,
+                    contents=inline_prompt,
+                )
+                return response.text
+            except Exception as e2:
+                from .chat_service import ChatService
+                return ChatService._format_friendly_error(e2)
     
     def evaluate_performance(
         self,

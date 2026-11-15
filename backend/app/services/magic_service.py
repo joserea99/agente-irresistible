@@ -22,7 +22,10 @@ class MagicService:
     def __init__(self, api_key: Optional[str] = None):
         self.api_key = api_key or settings.google_api_key
         if self.api_key:
-            self.client = genai.Client(api_key=self.api_key)
+            self.client = genai.Client(
+                api_key=self.api_key,
+                http_options={"api_version": "v1beta"},
+            )
             self.model = settings.gemini_model
         else:
             self.client = None

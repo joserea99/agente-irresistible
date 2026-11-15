@@ -13,7 +13,10 @@ class VectorStoreService:
     def __init__(self):
         self.supabase = supabase_service.get_client()
         if settings.google_api_key:
-            self.client = genai.Client(api_key=settings.google_api_key)
+            self.client = genai.Client(
+                api_key=settings.google_api_key,
+                http_options={"api_version": "v1beta"},
+            )
             self.embedding_model = settings.gemini_embedding_model
         else:
             self.client = None

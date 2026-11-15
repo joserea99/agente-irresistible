@@ -35,7 +35,10 @@ class AgentEngine:
         self.user_role = user_role
 
         if self.api_key:
-            self.client = genai.Client(api_key=self.api_key)
+            self.client = genai.Client(
+                api_key=self.api_key,
+                http_options={"api_version": "v1beta"},
+            )
             self.model_name = "gemini-2.5-flash"
 
             # Map tools for execution (builtin + MCP)

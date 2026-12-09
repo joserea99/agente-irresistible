@@ -108,7 +108,7 @@ async def start_mcp_registry():
 async def start_auto_sync_scheduler():
     """
     Starts the background scheduler that automatically syncs ALL Brandfolder
-    content into the agent's memory every 7 days.
+    content into the agent's memory weekly (Tuesdays 3:00 ET).
     Only activates if a Brandfolder API key is configured.
     """
     # Heal any sync left as 'running' by a crash/restart/redeploy so the admin
@@ -130,15 +130,35 @@ async def start_auto_sync_scheduler():
         scheduler = BackgroundScheduler(
             job_defaults={"misfire_grace_time": 3600}
         )
+        def _sync_if_db_healthy():
+            # Un sync sobre una base ya lenta agotó el Disk IO (dic 2026): si una
+            # consulta trivial falla o tarda, se salta esta corrida.
+            import time
+            from app.services.vector_store import vector_store
+            t = time.monotonic()
+            try:
+                vector_store.supabase.table("documents").select("id").limit(1).execute()
+            except Exception as e:
+                logger.warning(f"Auto-sync skipped: database not responding ({e})")
+                return
+            if time.monotonic() - t > 3:
+                logger.warning("Auto-sync skipped: database is slow")
+                return
+            full_sync()
+
+        # Hora fija de poco uso (martes 3 a. m. ET) en vez de "7 días desde el
+        # último arranque", que caía a cualquier hora y se reiniciaba con cada deploy.
         scheduler.add_job(
-            func=full_sync,
-            trigger="interval",
-            days=7,
+            func=_sync_if_db_healthy,
+            trigger="cron",
+            day_of_week="tue",
+            hour=3,
+            timezone="America/New_York",
             id="full_library_sync",
             name="Brandfolder Full Library Sync",
             replace_existing=True
         )
         scheduler.start()
-        logger.info("Auto-sync scheduler started. Next run in 7 days.")
+        logger.info("Auto-sync scheduler started. Runs Tuesdays 3:00 ET.")
     except Exception as e:
         logger.error(f"Failed to start scheduler: {e}")

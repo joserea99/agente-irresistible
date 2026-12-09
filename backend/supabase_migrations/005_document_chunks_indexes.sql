@@ -2,7 +2,8 @@
 -- document_chunks (~307 MB, embedding vector(3072)) solo tenía el índice de PK:
 -- el sync y match_documents recorrían la tabla entera y agotaron el Disk IO
 -- (caída del 7-8 dic 2026). Correr cada sentencia por separado en el SQL editor
--- (CONCURRENTLY no puede ir dentro de una transacción).
+-- (CONCURRENTLY no puede ir dentro de una transacción). Los tres pasos quedaron
+-- aplicados en producción el 2026-12-08.
 
 -- 1) Búsquedas/borrados por documento. YA APLICADO en producción el 2026-12-08.
 CREATE INDEX CONCURRENTLY IF NOT EXISTS document_chunks_document_id_idx

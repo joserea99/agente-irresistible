@@ -77,6 +77,8 @@ async def send_message(
     """
     Send a message and get AI response, saving history to DB.
     """
+    if request.session_id:
+        _require_session_owner(request.session_id, history_service, current_user)
     try:
         user_id = current_user.get("id") # Username/Email from token
         session_id = request.session_id
@@ -155,6 +157,8 @@ async def stream_message(
     user_id = current_user.get("id")
     session_id = request.session_id
     session_title = None
+    if session_id:
+        _require_session_owner(session_id, history_service, current_user)
 
     # 1. Ensure session exists
     if not session_id:
@@ -342,13 +346,21 @@ async def export_conversation(
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Error exporting conversation: {str(e)}")
 
+def _require_session_owner(session_id: str, history_service: ChatHistoryService, current_user: dict):
+    """404 unless the session belongs to the caller (admins may access any)."""
+    owner = history_service.get_session_owner(session_id)
+    if owner is None or (owner != current_user.get("id") and current_user.get("role") != "admin"):
+        raise HTTPException(status_code=404, detail="Session not found")
+
+
 @router.get("/history/{user_id}")
 async def get_chat_history(
     user_id: str,
+    q: str = "",
     history_service: ChatHistoryService = Depends(get_history_service),
     current_user: dict = Depends(verify_active_user)
 ):
-    """Get list of past chat sessions"""
+    """Get list of past chat sessions; `q` filters by title or message text."""
     try:
         # Use token user_id if 'current' requested
         target_user = current_user.get("id") if user_id == "current" else user_id
@@ -357,8 +369,10 @@ async def get_chat_history(
         if target_user != current_user.get("id") and current_user.get("role") != "admin":
              raise HTTPException(status_code=403, detail="Access denied")
 
-        sessions = history_service.get_user_sessions(target_user)
+        sessions = history_service.search_user_sessions(target_user, q)
         return {"sessions": sessions}
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -369,6 +383,7 @@ async def get_session_details(
     current_user: dict = Depends(verify_active_user)
 ):
     """Get full message history for a session"""
+    _require_session_owner(session_id, history_service, current_user)
     try:
         messages = history_service.get_session_messages(session_id)
         return {"messages": messages}
@@ -378,9 +393,11 @@ async def get_session_details(
 @router.delete("/session/{session_id}")
 async def delete_session(
     session_id: str,
-    history_service: ChatHistoryService = Depends(get_history_service)
+    history_service: ChatHistoryService = Depends(get_history_service),
+    current_user: dict = Depends(verify_active_user)
 ):
     """Delete a chat session"""
+    _require_session_owner(session_id, history_service, current_user)
     try:
         history_service.delete_session(session_id)
         return {"success": True}

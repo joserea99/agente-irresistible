@@ -21,6 +21,37 @@ class ChatHistoryService:
         """Returns all sessions for a user, ordered by most recent update."""
         return supabase_service.get_user_sessions(user_id)
 
+    def search_user_sessions(self, user_id: str, query: str) -> List[Dict]:
+        """Sessions whose title or any message contains `query` (case-insensitive)."""
+        sessions = self.get_user_sessions(user_id)
+        q = query.strip().lower()[:100]
+        if not q or not supabase_service.client:
+            return sessions
+        # Escape LIKE wildcards so the text is matched literally.
+        pattern = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        ids = [s["id"] for s in sessions]
+        hits = set()
+        for i in range(0, len(ids), 100):  # batches keep the request URL short
+            try:
+                res = supabase_service.client.table("chat_messages").select("session_id") \
+                    .in_("session_id", ids[i:i + 100]).ilike("content", pattern).execute()
+                hits.update(r["session_id"] for r in (res.data or []))
+            except Exception as e:
+                logger.error(f"Error searching messages: {e}")
+        return [s for s in sessions if s["id"] in hits or q in (s.get("title") or "").lower()]
+
+    def get_session_owner(self, session_id: str) -> Optional[str]:
+        """user_id that owns the session, or None if it does not exist."""
+        if not supabase_service.client:
+            return None
+        try:
+            res = supabase_service.client.table("chat_sessions").select("user_id") \
+                .eq("id", session_id).limit(1).execute()
+            return res.data[0]["user_id"] if res.data else None
+        except Exception as e:
+            logger.error(f"Error fetching session owner: {e}")
+            return None
+
     def get_session_messages(self, session_id: str) -> List[Dict]:
         """Returns full message history for a session."""
         return supabase_service.get_session_messages(session_id)

@@ -4,7 +4,8 @@
 import { useState, useEffect } from "react";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Button } from "@/components/ui/button";
-import { MessageSquare, Plus, Trash2, Clock, Loader2 } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { MessageSquare, Plus, Trash2, Loader2, Search } from "lucide-react";
 import { api } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { formatDistanceToNow } from "date-fns";
@@ -32,10 +33,11 @@ export function ChatHistorySidebar({
 }: ChatHistorySidebarProps) {
     const [sessions, setSessions] = useState<ChatSession[]>([]);
     const [isLoading, setIsLoading] = useState(true);
+    const [query, setQuery] = useState("");
 
     const fetchHistory = async () => {
         try {
-            const response = await api.get("/chat/history/current");
+            const response = await api.get("/chat/history/current", { params: { q: query.trim() } });
             const list = Array.isArray(response.data) ? response.data : (response.data?.sessions || []);
             setSessions(list);
         } catch (error) {
@@ -46,12 +48,14 @@ export function ChatHistorySidebar({
     };
 
     useEffect(() => {
-        fetchHistory();
-    }, [currentSessionId]); // Refetch when session changes (e.g. title update)
+        // Debounce so typing does not fire one search per keystroke.
+        const t = setTimeout(fetchHistory, query ? 300 : 0);
+        return () => clearTimeout(t);
+    }, [currentSessionId, query]); // Refetch when session changes (e.g. title update)
 
     const handleDelete = async (e: React.MouseEvent, id: string) => {
         e.stopPropagation();
-        if (!confirm("¿Estás seguro de querer borrar esta conversación?")) return;
+        if (!confirm("¿Borrar esta conversación? No se puede deshacer.")) return;
 
         try {
             await api.delete(`/chat/session/${id}`);
@@ -75,6 +79,17 @@ export function ChatHistorySidebar({
                     <Plus className="h-4 w-4" />
                     Nueva Consulta
                 </Button>
+                <div className="relative mt-3">
+                    <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                    <Input
+                        type="search"
+                        value={query}
+                        onChange={(e) => setQuery(e.target.value)}
+                        placeholder="Buscar en el historial..."
+                        aria-label="Buscar en el historial"
+                        className="pl-8 h-9"
+                    />
+                </div>
             </div>
 
             <ScrollArea className="flex-1">
@@ -85,7 +100,7 @@ export function ChatHistorySidebar({
                         </div>
                     ) : sessions.length === 0 ? (
                         <div className="text-center p-4 text-xs text-muted-foreground">
-                            No hay historial reciente.
+                            {query.trim() ? "Sin resultados para esa búsqueda." : "No hay historial reciente."}
                         </div>
                     ) : (
                         sessions.map((session) => (
@@ -109,7 +124,8 @@ export function ChatHistorySidebar({
                                 <Button
                                     variant="ghost"
                                     size="icon"
-                                    className="h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity"
+                                    className="h-8 w-8 shrink-0 md:h-6 md:w-6 md:opacity-0 md:group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
+                                    aria-label="Borrar conversación"
                                     onClick={(e) => handleDelete(e, session.id)}
                                 >
                                     <Trash2 className="h-3 w-3 text-muted-foreground hover:text-destructive" />

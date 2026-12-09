@@ -39,3 +39,29 @@ def test_full_sync_skips_images(tmp_path, monkeypatch):
     conn = sqlite3.connect(db)
     assert conn.execute("SELECT COUNT(*) FROM research_assets").fetchone()[0] == 0
     assert conn.execute("SELECT skipped FROM sync_log").fetchone()[0] == 2
+
+
+def test_full_sync_only_allowed_brandfolders(tmp_path, monkeypatch):
+    db = str(tmp_path / "t.db")
+    conn = sqlite3.connect(db)
+    conn.execute("CREATE TABLE research_sessions (id TEXT, user_id TEXT, query TEXT, status TEXT)")
+    conn.commit(); conn.close()
+    monkeypatch.setattr(sync_service, "DB_PATH", db)
+    monkeypatch.setattr(sync_service, "_sync_running", False)
+
+    bf = MagicMock()
+    bf.get_brandfolders.return_value = [
+        {"id": "icn", "type": "brandfolders", "attributes": {"name": "Irresistible Church Network"}},
+        {"id": "npm", "type": "brandfolders", "attributes": {"name": "North Point Ministries"}},
+        {"id": "col", "type": "collections", "attributes": {"name": "*All ICN Assets"}},
+    ]
+    bf.get_assets.return_value = []
+    bf._last_total_count = 0
+    monkeypatch.setattr(brandfolder_service, "BrandfolderAPI", lambda: bf)
+    monkeypatch.setattr(rag_service, "RAGManager", lambda: MagicMock())
+    monkeypatch.setattr(media_service, "MediaService", lambda: MagicMock())
+
+    sync_service.full_sync()
+
+    fetched = [c.kwargs["brandfolder_id"] for c in bf.get_assets.call_args_list]
+    assert fetched == ["icn", "col"]

@@ -42,6 +42,13 @@ SYNC_WORKERS = max(1, int(os.environ.get("SYNC_WORKERS", "4")))
 SYNC_WRITE_INTERVAL = max(0.0, float(os.environ.get("SYNC_WRITE_INTERVAL", "0.3")))
 # Image assets are skipped unless this is set (see full_sync pre-scan).
 SYNC_INCLUDE_IMAGES = os.environ.get("SYNC_INCLUDE_IMAGES", "") == "1"
+# Brandfolder libraries the sync may ingest (comma-separated names).
+SYNC_BRANDFOLDERS = {
+    n.strip().lower()
+    for n in os.environ.get(
+        "SYNC_BRANDFOLDERS", "Irresistible Church Network,Iglesias Irresistibles"
+    ).split(",") if n.strip()
+}
 
 
 def _init_sync_log_table():
@@ -297,6 +304,14 @@ def full_sync():
 
         # 1. Get ALL Brandfolders (index the entire library, not just the first one)
         brandfolders = bf_api.get_brandfolders()
+        # La llave llegó a ver la biblioteca entera de North Point Ministries (30k
+        # activos, dic 2026). Solo se sincronizan las bibliotecas permitidas; las
+        # colecciones (llave con alcance de colección) pasan sin filtro.
+        brandfolders = [
+            bf for bf in brandfolders
+            if bf.get("type") != "brandfolders"
+            or (bf.get("attributes", {}).get("name") or "").strip().lower() in SYNC_BRANDFOLDERS
+        ]
         if not brandfolders:
             raise ValueError("No Brandfolders accessible.")
         print(f"📚 [AutoSync] {len(brandfolders)} Brandfolder(s) accessible.")

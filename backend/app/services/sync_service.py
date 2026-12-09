@@ -40,6 +40,8 @@ SYNC_WORKERS = max(1, int(os.environ.get("SYNC_WORKERS", "4")))
 # Minimum seconds between two Supabase writes. This is the "brake" that keeps the
 # free-tier database responsive for Auth while a big ingestion runs. 0 disables it.
 SYNC_WRITE_INTERVAL = max(0.0, float(os.environ.get("SYNC_WRITE_INTERVAL", "0.3")))
+# Image assets are skipped unless this is set (see full_sync pre-scan).
+SYNC_INCLUDE_IMAGES = os.environ.get("SYNC_INCLUDE_IMAGES", "") == "1"
 
 
 def _init_sync_log_table():
@@ -357,6 +359,13 @@ def full_sync():
                     asset_type = "audio"; url = att.get("url"); break
                 if "image" in mimetype:
                     asset_type = "image"; url = att.get("url"); break
+
+            # Las fotos no se ingieren: no aportan al chat y un lote de ~13k fotos
+            # de eventos agotó el Disk IO de la base (dic 2026). Las imágenes ya
+            # indexadas no se tocan; SYNC_INCLUDE_IMAGES=1 lo reactiva.
+            if asset_type == "image" and not SYNC_INCLUDE_IMAGES:
+                stats["skipped"] += 1
+                continue
 
             source_link = f"https://brandfolder.com/workbench/{asset_id}"
             desc = _clean_html(info.get("description") or "")

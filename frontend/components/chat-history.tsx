@@ -2,7 +2,6 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { MessageSquare, Plus, Trash2, Loader2, Search } from "lucide-react";
@@ -92,7 +91,8 @@ export function ChatHistorySidebar({
                 </div>
             </div>
 
-            <ScrollArea className="flex-1">
+            {/* Plain scroll container: Radix ScrollArea lays content out as a table, which let long titles push the delete button out of view. */}
+            <div className="flex-1 min-h-0 overflow-y-auto">
                 <div className="p-2 space-y-1">
                     {isLoading ? (
                         <div className="flex justify-center p-4">
@@ -112,9 +112,9 @@ export function ChatHistorySidebar({
                                     currentSessionId === session.id ? "bg-muted font-medium" : "text-muted-foreground"
                                 )}
                             >
-                                <div className="flex items-center gap-3 overflow-hidden">
+                                <div className="flex min-w-0 flex-1 items-center gap-3">
                                     <MessageSquare className="h-4 w-4 shrink-0 opacity-70" />
-                                    <div className="flex flex-col overflow-hidden">
+                                    <div className="flex min-w-0 flex-col">
                                         <span className="truncate">{session.title || "Nueva Conversación"}</span>
                                         <span className="text-[10px] opacity-70">
                                             {formatDistanceToNow(new Date(session.updated_at), { addSuffix: true, locale: es })}
@@ -134,7 +134,7 @@ export function ChatHistorySidebar({
                         ))
                     )}
                 </div>
-            </ScrollArea>
+            </div>
         </div>
     );
 }
